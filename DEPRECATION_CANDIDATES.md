@@ -140,8 +140,10 @@ packages; `examples/` is excluded). Retained for upstream-merge parity. **No sou
 ## Summary
 
 - **Used / keep:** `sandpack-client` runtime client + iframe-factory + SandpackFS + base/utils;
-  `sandpack-react` CodeEditor, Preview, FileTabs, Navigator, common layout primitives, icons,
+  `sandpack-react` Preview, Navigator, common layout primitives, icons,
   `SANDBOX_TEMPLATES` (`react-ts` + `vanilla` fallback), `createSandpackFromFS`/`createSandpackFS`.
+  `sandpack-react` CodeEditor and FileTabs are kept in the root export surface but are not
+  reachable from site-main since 2026-12-03 (`src/runtime.ts` excludes them; R3-1299).
 - **Inherited candidates (flagged, NOT removed):** node + static clients (+ inject-scripts);
   FileExplorer, Console, CodeViewer, TranspiledCode, Tests, ReactDevTools components + the
   `<Sandpack>` preset + the OpenInCodeSandbox button; all non-React-TS templates; the entire

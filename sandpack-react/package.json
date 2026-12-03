@@ -103,6 +103,7 @@
     "@vanilla-extract/rollup-plugin": "^1.5.3",
     "@vanilla-extract/vite-plugin": "^5.2.2",
     "@zenfs/core": "~2.3.11",
+    "acorn": "^8.16.0",
     "acorn-walk": "^8.3.4",
     "astring": "^1.9.0",
     "rollup-plugin-filesize": "^10.0.0",

@@ -28,6 +28,15 @@ const external = (id) => {
   return externalPackages.some((pkgName) => id.startsWith(`${pkgName}/`));
 };
 
+// One home for the styled builds' defines: the root and `./runtime` bundles must
+// replace the same `process.env.*` names, or a define added to one leaves the
+// other throwing a ReferenceError in a browser host (review r1 on #38).
+const styledDefines = {
+  "process.env.TEST_ENV": "false",
+  "process.env.SANDPACK_UNSTYLED_COMPONENTS": `"false"`,
+  "process.env.SANDPACK_CLIENT_VERSION": `"${sandpackClientPkg.version}"`,
+};
+
 const baseConfig = { input: "src/index.ts", external };
 
 const configBase = [
@@ -37,14 +46,7 @@ const configBase = [
       vanillaExtractPlugin({
         extract: { name: "styles.css" },
       }),
-      replace({
-        preventAssignment: true,
-        values: {
-          "process.env.TEST_ENV": "false",
-          "process.env.SANDPACK_UNSTYLED_COMPONENTS": `"false"`,
-          "process.env.SANDPACK_CLIENT_VERSION": `"${sandpackClientPkg.version}"`,
-        },
-      }),
+      replace({ preventAssignment: true, values: styledDefines }),
       typescript({ tsconfig: "./tsconfig.json" }),
       inlineCssText({ cssFileName: "styles.css" }),
       filesize(),
@@ -86,14 +88,7 @@ const configBase = [
       vanillaExtractPlugin({
         extract: { name: "styles.css" },
       }),
-      replace({
-        preventAssignment: true,
-        values: {
-          "process.env.TEST_ENV": "false",
-          "process.env.SANDPACK_UNSTYLED_COMPONENTS": `"false"`,
-          "process.env.SANDPACK_CLIENT_VERSION": `"${sandpackClientPkg.version}"`,
-        },
-      }),
+      replace({ preventAssignment: true, values: styledDefines }),
       typescript({
         tsconfig: "./tsconfig.json",
         compilerOptions: {

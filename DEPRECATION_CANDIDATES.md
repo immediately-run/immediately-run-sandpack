@@ -13,6 +13,12 @@ separate decision** — **NOTHING IS REMOVED OR REFACTORED** in this pass.
 > A candidate is flagged only when it is **not** in that set **and not** transitively reachable from
 > it (verified by import-graph grep, 2026-06-22).
 >
+> **Amended 2026-12-03 (R3-1299).** site-main's verified import surface is now (site-main@0ef8c363, the fixture in
+> `sandpack-react/src/runtime.test.ts`): `SANDBOX_TEMPLATES`, `SandpackLayout`, `SandpackPreview`, `SandpackProvider`,
+> `createSandpackFromFS`, `useSandpack`, `useSandpackNavigation`, `useSandpackSelector`, types `SandpackFiles`, `SandpackSetup`.
+> **`SandpackCodeEditor` is no longer imported**, and the consumed entry is `src/runtime.ts`
+> (`@immediately-run/sandpack-react/runtime`), which carries no editor. The 2026-06-22 list below is history.
+>
 > **Why flag-only, never remove:** removing inherited surface (a) changes the consumed `dist/` and
 > the `package.json` workspace/build set (`SIMPLIFIED_DEPLOYMENT_SPEC §3/§8`), (b) destroys
 > mergeability with upstream Sandpack, and (c) some "unused" files are asserted-present by tests
@@ -51,9 +57,9 @@ unnecessary-reads; this one stays flagged because it costs nothing at runtime.)
 
 | Component dir | Classification | Reachability trace (2026-06-22) | Reason / keep-caveat |
 |---|---|---|---|
-| `CodeEditor/` | **USED** | `SandpackCodeEditor` is a site-main import. | keep |
+| `CodeEditor/` | **Not reachable from site-main** (2026-12-03) | `SandpackCodeEditor` was a site-main import (2026-06-22); site-main@0ef8c363 imports none, and `src/runtime.ts` excludes it (R3-1299). | keep — still part of the root export surface. |
 | `Preview/` | **USED** | `SandpackPreview` is a site-main import. | keep |
-| `FileTabs/` | **USED** | Imported by `CodeEditor/index.tsx` (`import { FileTabs } from "../FileTabs"`). | keep — reachable from `SandpackCodeEditor`. |
+| `FileTabs/` | **Not reachable from site-main** (2026-12-03) | Imported only by `CodeEditor/index.tsx`, which site-main no longer reaches; `src/runtime.ts` excludes it (R3-1299). | keep — still part of the root export surface. |
 | `Navigator/` | **USED (reachable)** | Imported by `Preview/index.tsx` (gated behind the `showNavigator` prop). `useSandpackNavigation` (the hook) is separately a site-main import. | keep — reachable from `SandpackPreview`, even if site-main passes `showNavigator={false}`. |
 | `common/` (Layout, Stack, RunButton, Loading, LoadingOverlay, ErrorOverlay, DependenciesProgress, RoundedButton) | **Mostly USED** | Shared layout/overlay primitives reached by `SandpackLayout`/`Preview`/`CodeEditor`. | keep the layout primitives. |
 | `common/OpenInCodeSandboxButton/**` | **INHERITED candidate (reachable but brand-dead)** | *Reachable* from `Preview`/`Loading`/`LoadingOverlay`, BUT it is the upstream-branded "Open in CodeSandbox" affordance — site-main gates it off via `showOpenInCodeSandbox: false` (`ClientOptions`). | Reachable, so a hard removal would break `Preview`'s import; the candidate is the *feature* (the CodeSandbox-branded button), not the file. Flag-only. |

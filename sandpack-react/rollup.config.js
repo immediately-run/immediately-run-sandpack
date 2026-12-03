@@ -12,6 +12,7 @@ const generateUnstyledTypes = require("./scripts/rollup-generate-unstyled-types"
 const inlineCssText = require("./scripts/rollup-inline-css-text");
 const stubCss = require("./scripts/rollup-stub-css");
 const dts = require("rollup-plugin-dts").dts;
+const dropCssAssets = require("./scripts/rollup-drop-css-assets");
 
 const basePlugins = [commonjs({ requireReturnsDefault: "preferred" })];
 
@@ -73,6 +74,60 @@ const configBase = [
     ],
   },
 
+  // `./runtime` (R3-1299): the editor-free entry, a separate bundle beside the
+  // root one. vanilla-extract still compiles its `.css.ts` files (class names
+  // come from the source file scope, so they match the root `styles.css`);
+  // the subset stylesheet it extracts is dropped, `styles.css` is the one
+  // stylesheet consumers import.
+  {
+    input: "src/runtime.ts",
+    external,
+    plugins: basePlugins.concat(
+      vanillaExtractPlugin({
+        extract: { name: "styles.css" },
+      }),
+      replace({
+        preventAssignment: true,
+        values: {
+          "process.env.TEST_ENV": "false",
+          "process.env.SANDPACK_UNSTYLED_COMPONENTS": `"false"`,
+          "process.env.SANDPACK_CLIENT_VERSION": `"${sandpackClientPkg.version}"`,
+        },
+      }),
+      typescript({
+        tsconfig: "./tsconfig.json",
+        compilerOptions: {
+          outDir: "dist/runtime/",
+          declaration: false,
+          declarationMap: false,
+          emitDeclarationOnly: false,
+        },
+      }),
+      dropCssAssets(),
+      filesize(),
+    ),
+    output: [
+      {
+        dir: "dist/runtime",
+        entryFileNames: "index.js",
+        exports: "named",
+        format: "cjs",
+        inlineDynamicImports: true,
+        interop: "auto",
+        banner: `"use client";\n`,
+      },
+      {
+        dir: "dist/runtime",
+        chunkFileNames: "[name]-[hash].mjs",
+        entryFileNames: "index.mjs",
+        exports: "named",
+        format: "es",
+        inlineDynamicImports: true,
+        banner: `"use client";\n`,
+      },
+    ],
+  },
+
   {
     ...baseConfig,
     treeshake: {
@@ -117,6 +172,15 @@ const configBase = [
     input: "./dist/src/index.d.ts",
     output: {
       file: "./dist/index.d.ts",
+      format: "es",
+    },
+    plugins: [dts()],
+  },
+
+  {
+    input: "./dist/src/runtime.d.ts",
+    output: {
+      file: "./dist/runtime.d.ts",
       format: "es",
     },
     plugins: [dts()],

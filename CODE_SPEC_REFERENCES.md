@@ -15,6 +15,12 @@ it implements. Specs live in the `docs` repo under `docs/specs/`.
 >   `SANDBOX_TEMPLATES`, types `SandpackFiles`, `SandpackSetup`.
 > - `@codesandbox/sandpack-client`: `SandpackFS` (type) + `@codesandbox/sandpack-client/utils`.
 > - `@codesandbox/sandpack-themes`: **nothing**.
+>
+> **Amended 2026-12-03 (R3-1299).** site-main's verified import surface is now (site-main@0ef8c363, the fixture in
+> `sandpack-react/src/runtime.test.ts`): `SANDBOX_TEMPLATES`, `SandpackLayout`, `SandpackPreview`, `SandpackProvider`,
+> `createSandpackFromFS`, `useSandpack`, `useSandpackNavigation`, `useSandpackSelector`, types `SandpackFiles`, `SandpackSetup`.
+> **`SandpackCodeEditor` is no longer imported**, and the consumed entry is `src/runtime.ts`
+> (`@immediately-run/sandpack-react/runtime`), which carries no editor. The 2026-06-22 list below is history.
 
 The inherited-but-unused upstream surface is catalogued separately in
 [`DEPRECATION_CANDIDATES.md`](./DEPRECATION_CANDIDATES.md) (dimension 4, flag-only).

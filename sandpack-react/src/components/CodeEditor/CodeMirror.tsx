@@ -35,6 +35,7 @@ import type {
 import { shallowEqual } from "../../utils/array";
 import { useClassNames } from "../../utils/classNames";
 import { getFileName } from "../../utils/stringUtils";
+import { useCombinedRefs } from "../../utils/useCombinedRefs";
 
 import { highlightDecorators } from "./highlightDecorators";
 import { highlightInlineError } from "./highlightInlineError";
@@ -50,7 +51,6 @@ import {
   getLanguageFromFile,
   getEditorTheme,
   getSyntaxHighlight,
-  useCombinedRefs,
 } from "./utils";
 
 export type Decorators = Array<{

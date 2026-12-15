@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { useSandpack } from "../../hooks/useSandpack";
 import { useClassNames } from "../../utils/classNames";
-import { useCombinedRefs } from "../CodeEditor/utils";
+import { useCombinedRefs } from "../../utils/useCombinedRefs";
 
 import { layoutClassName } from "./Layout.css";
 

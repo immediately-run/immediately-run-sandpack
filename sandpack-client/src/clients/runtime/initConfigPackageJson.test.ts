@@ -4,6 +4,7 @@
  * class boots an iframe, so the real method is called on a minimal receiver.
  */
 import { SandpackFS } from "../../fs/SandpackFS";
+import type { ClientOptions } from "../../types";
 
 import { SandpackRuntime } from "./index";
 import { IFrameProtocol } from "./iframe-protocol";
@@ -27,6 +28,7 @@ type Config = Record<string, unknown> & {
 const configFor = (
   fs: SandpackFS,
   setup: Record<string, unknown> = {},
+  options: ClientOptions = {},
 ): Promise<Config> =>
   (
     SandpackRuntime.prototype as unknown as {
@@ -34,7 +36,7 @@ const configFor = (
     }
   ).computeInitConfig.call({
     sandboxSetup: { fs, ...setup },
-    options: {},
+    options,
   } as never);
 
 const REPO_PKG = {
@@ -167,9 +169,13 @@ describe("a repo with no package.json", () => {
   });
 });
 
-it("register-frame carries every computed field, packageJSON included", async () => {
+it("register-frame sends packageJSON and the entire filesystem snapshot in one message", async () => {
   const fs = await fsWith({ "/package.json": JSON.stringify(REPO_PKG) });
-  const config = await configFor(fs);
+  const fsSnapshot = [
+    { path: "/app/src/main.ts", content: "export default 42;" },
+    { path: "/app/pkg.msgpack", content: new Uint8Array([1, 2, 3]) },
+  ];
+  const config = await configFor(fs, {}, { fsSnapshot });
   const postMessage = jest.fn();
   const frame = { contentWindow: { postMessage } };
   // `register` reads `document.location` and zenfs needs node's TextEncoder, which jsdom
@@ -186,9 +192,11 @@ it("register-frame carries every computed field, packageJSON included", async ()
     delete g.document;
     delete g.window;
   }
+  expect(postMessage).toHaveBeenCalledTimes(1);
   expect(postMessage.mock.calls[0][0]).toMatchObject({
     type: "register-frame",
     ...config,
   });
   expect(postMessage.mock.calls[0][0].packageJSON).toEqual(REPO_PKG);
+  expect(postMessage.mock.calls[0][0].fsSnapshot).toEqual(fsSnapshot);
 });

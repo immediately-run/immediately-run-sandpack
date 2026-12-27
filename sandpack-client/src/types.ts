@@ -31,6 +31,12 @@ export interface ClientOptions {
    */
   stance?: FrameStance;
   /**
+   * Leaves `allow-popups` and `allow-presentation` out of the frame's sandbox flags,
+   * whatever `stance` is, so the app can't open another browsing context itself. It
+   * only removes flags. The host decides; an app never sets it. Default `false`.
+   */
+  denyPopups?: boolean;
+  /**
    * Location of the bundler.
    */
   bundlerURL?: string;

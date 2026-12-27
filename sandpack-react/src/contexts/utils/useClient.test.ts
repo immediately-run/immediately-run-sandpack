@@ -55,6 +55,32 @@ const getAmountOfListener = (
 };
 
 describe(useClient, () => {
+  describe("frame options", () => {
+    it.each([true, undefined])(
+      "forwards denyPopups=%s beside the stance",
+      async (denyPopups) => {
+        const loadSpy = jest.mocked(loadSandpackClient);
+        loadSpy.mockClear();
+        const iframe = document.createElement("iframe");
+        const { result } = renderHook(() =>
+          useClient({ options: { stance: "M0", denyPopups } }, filesState),
+        );
+
+        await act(async () => {
+          await result.current[1].registerBundler(iframe, "client-id");
+          await result.current[1].runSandpack();
+        });
+
+        expect(loadSpy.mock.calls[0]?.[2]).toMatchObject({ stance: "M0" });
+        expect(loadSpy.mock.calls[0]?.[2]?.denyPopups).toBe(denyPopups);
+        const flags = (iframe.getAttribute("sandbox") ?? "").split(" ");
+        expect(flags).toContain("allow-scripts");
+        expect(flags.includes("allow-popups")).toBe(!denyPopups);
+        expect(flags.includes("allow-presentation")).toBe(!denyPopups);
+      },
+    );
+  });
+
   describe("listeners", () => {
     it("sets a listener, but the client hasn't been created yet - no global listener", async () => {
       const { result } = renderHook(() => useClient({}, filesState));

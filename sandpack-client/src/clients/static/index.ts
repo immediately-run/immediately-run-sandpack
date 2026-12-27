@@ -91,13 +91,17 @@ export class SandpackStatic extends SandpackClient {
       this.element = element!;
       // Opaque-origin app iframe via the single factory (G1/T1) — untrusted
       // preview content runs at an opaque origin (see the runtime client).
-      this.iframe = createSandboxedIframe(document, this.options.stance);
+      this.iframe = createSandboxedIframe(
+        document,
+        this.options.stance,
+        this.options.denyPopups,
+      );
     } else {
       this.element = selector;
       this.iframe = selector;
     }
     // Set-and-assert: harden a host-provided iframe; verify no allow-same-origin.
-    ensureSandboxed(this.iframe, this.options.stance);
+    ensureSandboxed(this.iframe, this.options.stance, this.options.denyPopups);
 
     this.eventListener = this.eventListener.bind(this);
     if (typeof window !== "undefined") {

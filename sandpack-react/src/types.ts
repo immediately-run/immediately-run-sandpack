@@ -181,6 +181,12 @@ export interface SandpackOptions {
    * resolved only — an app never sets its own stance.
    */
   stance?: FrameStance;
+  /**
+   * Leaves `allow-popups` and `allow-presentation` out of the frame's sandbox flags,
+   * whatever `stance` is, so the app can't open another browsing context itself. It
+   * only removes flags. The host decides; an app never sets it. Default `false`.
+   */
+  denyPopups?: boolean;
   skipEval?: boolean;
   externalResources?: string[];
 }
@@ -390,6 +396,12 @@ export interface SandpackInternalOptions {
    * resolved only — an app never sets its own stance.
    */
   stance?: FrameStance;
+  /**
+   * Leaves `allow-popups` and `allow-presentation` out of the frame's sandbox flags,
+   * whatever `stance` is, so the app can't open another browsing context itself. It
+   * only removes flags. The host decides; an app never sets it. Default `false`.
+   */
+  denyPopups?: boolean;
   skipEval?: boolean;
   externalResources?: string[];
   classes?: Record<string, string>;

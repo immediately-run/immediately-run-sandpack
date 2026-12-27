@@ -119,3 +119,63 @@ describe("iframe factory — M3 stance containment (§G1a / R3-195)", () => {
     expect(tokens(attrsOf(f).sandbox).has("allow-scripts")).toBe(true);
   });
 });
+
+describe("iframe factory — denyPopups", () => {
+  const tokens = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
+  const popupFlags = [
+    "allow-popups",
+    "allow-popups-to-escape-sandbox",
+    "allow-presentation",
+  ];
+
+  it.each([undefined, "M0", "M1", "M2", "M3"] as const)(
+    "removes exactly the popup flags under stance %s and leaves `allow` alone",
+    (stance) => {
+      const open = attrsOf(createSandboxedIframe(fakeDoc, stance));
+      const denied = attrsOf(createSandboxedIframe(fakeDoc, stance, true));
+      const expected = [...tokens(open.sandbox)].filter(
+        (flag) => !popupFlags.includes(flag),
+      );
+      expect([...tokens(denied.sandbox)]).toEqual(expected);
+      expect(denied.allow).toBe(open.allow);
+    },
+  );
+
+  it("absent or false changes nothing", () => {
+    const before = attrsOf(createSandboxedIframe(fakeDoc, "M0")).sandbox;
+    expect(before).toContain("allow-popups");
+    for (const deny of [undefined, false]) {
+      expect(attrsOf(createSandboxedIframe(fakeDoc, "M0", deny)).sandbox).toBe(
+        before,
+      );
+    }
+  });
+
+  it("applies to an iframe that the host passes in, with or without its own flags", () => {
+    const bare = fakeIframe();
+    ensureSandboxed(bare, "M0", true);
+    expect(tokens(attrsOf(bare).sandbox).has("allow-scripts")).toBe(true);
+    for (const flag of popupFlags) {
+      expect(tokens(attrsOf(bare).sandbox).has(flag)).toBe(false);
+    }
+
+    const own = fakeIframe(
+      "allow-scripts Allow-Popups allow-popups-to-escape-sandbox allow-presentation allow-forms",
+    );
+    ensureSandboxed(own, "M0", true);
+    expect(attrsOf(own).sandbox).toBe("allow-scripts allow-forms");
+  });
+
+  it("leaves a passed iframe's own flags alone without the option", () => {
+    const own = fakeIframe("allow-scripts allow-popups");
+    ensureSandboxed(own, "M0");
+    expect(attrsOf(own).sandbox).toBe("allow-scripts allow-popups");
+  });
+
+  it("an iframe whose only flags were popup flags stays sandboxed", () => {
+    const own = fakeIframe("allow-popups");
+    ensureSandboxed(own, "M0", true);
+    // An empty attribute is the strictest sandbox, not a missing one.
+    expect(attrsOf(own).sandbox).toBe("");
+  });
+});

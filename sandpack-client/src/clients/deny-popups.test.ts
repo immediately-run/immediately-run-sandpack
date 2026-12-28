@@ -19,7 +19,10 @@ jest.mock("static-browser-server", () => ({
   },
 }));
 
-// It imports a `./resize.js` that only the build resolves.
+// Only a build makes this file, and the tests run without one.
+jest.mock("../inject-scripts/dist/consoleHook.js", () => "", { virtual: true });
+
+// The node client imports a `./resize.js` that only a build resolves.
 jest.mock("./node/inject-scripts", () => ({ injectScriptToIframe: jest.fn() }));
 
 // jsdom has neither, and the clients' filesystem needs both when they load.

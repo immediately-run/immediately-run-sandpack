@@ -53,6 +53,12 @@ export class SandpackNode extends SandpackClient {
       bundlerURL: options.bundlerURL,
     });
 
+    // The frames below get no sandbox attribute, so there is no flag to take away.
+    // Starting anyway would leave the popups that the host asked to deny.
+    if (this.options.denyPopups) {
+      throw new Error("The node client can't apply `denyPopups`.");
+    }
+
     this.emitter = new EventEmitter();
 
     // Assign iframes

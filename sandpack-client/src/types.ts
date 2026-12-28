@@ -31,9 +31,13 @@ export interface ClientOptions {
    */
   stance?: FrameStance;
   /**
-   * Leaves `allow-popups` and `allow-presentation` out of the frame's sandbox flags,
-   * whatever `stance` is, so the app can't open another browsing context itself. It
-   * only removes flags. The host decides; an app never sets it. Default `false`.
+   * Leaves `allow-popups`, `allow-popups-to-escape-sandbox` and `allow-presentation`
+   * out of the frame's sandbox flags, whatever `stance` is, so the app can't open a
+   * popup or a new tab itself. It only removes flags. The host decides; an app never
+   * sets it. The node client has no sandbox to apply it to, so it refuses to start
+   * with it. Default `false`.
+   *
+   * It is read when the client is created: `updateOptions` doesn't change it.
    */
   denyPopups?: boolean;
   /**

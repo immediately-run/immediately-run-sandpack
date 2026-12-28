@@ -177,5 +177,8 @@ describe("iframe factory — denyPopups", () => {
     ensureSandboxed(own, "M0", true);
     // An empty attribute is the strictest sandbox, not a missing one.
     expect(attrsOf(own).sandbox).toBe("");
+    // The next client on the same iframe gives nothing back.
+    ensureSandboxed(own, "M0", true);
+    expect(attrsOf(own).sandbox).toBe("");
   });
 });

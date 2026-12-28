@@ -56,6 +56,7 @@ export const Sandpack: SandpackInternal = ({
     autorun: options.autorun,
     autoReload: options.autoReload,
     bundlerURL: options.bundlerURL,
+    denyPopups: options.denyPopups,
     startRoute: options.startRoute,
     skipEval: options.skipEval,
     initMode: options.initMode,

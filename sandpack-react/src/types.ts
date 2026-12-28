@@ -181,6 +181,16 @@ export interface SandpackOptions {
    * resolved only — an app never sets its own stance.
    */
   stance?: FrameStance;
+  /**
+   * Leaves `allow-popups`, `allow-popups-to-escape-sandbox` and `allow-presentation`
+   * out of the frame's sandbox flags, whatever `stance` is, so the app can't open a
+   * popup or a new tab itself. It only removes flags. The host decides; an app never
+   * sets it. The node client has no sandbox to apply it to, so it refuses to start
+   * with it. Default `false`.
+   *
+   * It is read when the provider mounts. To change it, give the provider a new `key`.
+   */
+  denyPopups?: boolean;
   skipEval?: boolean;
   externalResources?: string[];
 }
@@ -390,6 +400,16 @@ export interface SandpackInternalOptions {
    * resolved only — an app never sets its own stance.
    */
   stance?: FrameStance;
+  /**
+   * Leaves `allow-popups`, `allow-popups-to-escape-sandbox` and `allow-presentation`
+   * out of the frame's sandbox flags, whatever `stance` is, so the app can't open a
+   * popup or a new tab itself. It only removes flags. The host decides; an app never
+   * sets it. The node client has no sandbox to apply it to, so it refuses to start
+   * with it. Default `false`.
+   *
+   * It is read when the provider mounts. To change it, give the provider a new `key`.
+   */
+  denyPopups?: boolean;
   skipEval?: boolean;
   externalResources?: string[];
   classes?: Record<string, string>;

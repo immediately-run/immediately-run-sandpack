@@ -311,6 +311,8 @@ export const useClient: UseClient = (
           // M3-hardened iframe (sandbox flags + delegated features); absent/M0–M2
           // keeps the exact baseline.
           stance: options.stance,
+          // Removes the popup flags from the frame's sandbox, whatever the stance is.
+          denyPopups: options.denyPopups,
           startRoute: clientPropsOverride?.startRoute ?? options.startRoute,
           skipEval: options.skipEval ?? false,
           logLevel: options.logLevel,

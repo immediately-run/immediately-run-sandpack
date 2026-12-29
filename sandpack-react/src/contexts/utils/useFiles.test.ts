@@ -122,3 +122,150 @@ describe(useFiles, () => {
     fs.dispose();
   }, 10000);
 });
+
+describe("the file list follows changes without listing the tree (IR-430)", () => {
+  const setup = async () => {
+    // The changes go straight to the store, as an app's do; the guard reports that.
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const fs = await createSandpackFS({
+      template: "vanilla",
+      files: { "/lib/a.js": "a", "/lib/deep/b.js": "b", "/lib2/c.js": "c" },
+    });
+    const { result } = renderHook(() => useFiles({ fs }));
+    await waitForReady(() => result.current[0]);
+    const store = fs.fsContext.fs.promises;
+    const list = jest.spyOn(fs, "list");
+    const readdir = jest.spyOn(store, "readdir");
+    /** Make a change, report its paths as the host does, wait for a new list. */
+    const change = async (run: () => Promise<unknown>, paths: string[]) => {
+      const before = result.current[0].fileList;
+      await act(async () => {
+        await run();
+        paths.forEach((path) => fs.handleRemoteChange(path));
+      });
+      await waitFor(() => expect(result.current[0].fileList).not.toBe(before));
+    };
+    const expectNoWalk = () => {
+      expect(list.mock.calls.filter(([path]) => path === undefined)).toEqual(
+        [],
+      );
+      expect(readdir.mock.calls.filter(([path]) => path === "/")).toEqual([]);
+      list.mockRestore();
+    };
+    return { fs, store, result, change, expectNoWalk };
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  type Store = Awaited<ReturnType<typeof setup>>["store"];
+  const cases: Array<[string, (store: Store) => Promise<unknown>, string[]]> = [
+    ["a save", (s) => s.writeFile("/lib/a.js", "new"), ["/lib/a.js"]],
+    ["a new file", (s) => s.writeFile("/lib/n.js", "n"), ["/lib/n.js"]],
+    [
+      "a link",
+      (s) => s.link("/lib/a.js", "/lib2/l.js"),
+      ["/lib/a.js", "/lib2/l.js"],
+    ],
+    [
+      "a renamed file",
+      (s) => s.rename("/lib/a.js", "/lib2/r.js"),
+      ["/lib/a.js", "/lib2/r.js"],
+    ],
+    ["a deleted file", (s) => s.unlink("/lib/a.js"), ["/lib/a.js"]],
+    ["a renamed folder", (s) => s.rename("/lib", "/moved"), ["/lib", "/moved"]],
+    [
+      "a deleted folder",
+      (s) => s.rm("/lib", { recursive: true, force: true }),
+      ["/lib"],
+    ],
+    [
+      "a folder in the place of a file",
+      async (s) => {
+        await s.unlink("/lib/a.js");
+        await s.mkdir("/lib/a.js");
+        await s.writeFile("/lib/a.js/in.js", "in");
+      },
+      ["/lib/a.js"],
+    ],
+    [
+      "a file in the place of a folder",
+      async (s) => {
+        await s.rm("/lib", { recursive: true, force: true });
+        await s.writeFile("/lib", "file");
+      },
+      ["/lib"],
+    ],
+  ];
+
+  it.each(cases)("after %s", async (_name, run, paths) => {
+    const { fs, store, result, change, expectNoWalk } = await setup();
+    await change(() => run(store), paths);
+    expectNoWalk();
+    expect(result.current[0].fileList).toEqual(await fs.list());
+    expect(result.current[0].fileList).toContain("/lib2/c.js");
+    fs.dispose();
+  });
+
+  it("handles 20 changes in a row, without waiting for the list", async () => {
+    const { fs, store, result, expectNoWalk } = await setup();
+    await act(async () => {
+      for (let i = 0; i < 20; i++) {
+        const path = `/many/${i % 3}/${i}.js`;
+        await store.mkdir(`/many/${i % 3}`, { recursive: true });
+        await store.writeFile(path, "x");
+        fs.handleRemoteChange(path);
+        if (i % 4 === 0) {
+          await store.unlink(path);
+          fs.handleRemoteChange(path);
+        }
+      }
+    });
+    await waitFor(() =>
+      expect(
+        result.current[0].fileList.filter((p) => p.startsWith("/many/")),
+      ).toHaveLength(15),
+    );
+    expectNoWalk();
+    expect(result.current[0].fileList).toEqual(await fs.list());
+    fs.dispose();
+  });
+
+  it("doesn't miss a change during the first listing", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const fs = await createSandpackFS({ template: "vanilla" });
+    const real = fs.list.bind(fs);
+    jest.spyOn(fs, "list").mockImplementationOnce(async () => {
+      const paths = await real();
+      await fs.writeFile("/late.js", "late");
+      return paths;
+    });
+    const { result } = renderHook(() => useFiles({ fs }));
+    await waitFor(() =>
+      expect(result.current[0].fileList).toContain("/late.js"),
+    );
+    expect(result.current[0].isLoading).toBe(false);
+    fs.dispose();
+  });
+
+  it.each(["/", "", "/lib/../lib/n.js", "/lib//n.js", "/lib/"])(
+    "lists the tree when the path is unclear: '%s'",
+    async (path) => {
+      const { fs, store, result, change } = await setup();
+      await change(() => store.writeFile("/lib/n.js", "n"), [path]);
+      expect(result.current[0].fileList).toEqual(await fs.list());
+      expect(result.current[0].fileList).toContain("/lib/n.js");
+      fs.dispose();
+    },
+  );
+
+  it("lists the tree when a path can't be read", async () => {
+    const { fs, store, result, change } = await setup();
+    const refused = Object.assign(new Error("refused"), { code: "EIO" });
+    await change(async () => {
+      await store.writeFile("/lib/n.js", "n");
+      jest.spyOn(store, "stat").mockRejectedValueOnce(refused);
+    }, ["/lib/n.js"]);
+    expect(result.current[0].fileList).toContain("/lib/n.js");
+    fs.dispose();
+  });
+});

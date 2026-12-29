@@ -367,3 +367,52 @@ describe("SandpackFS — out-of-band write guard (R3-110)", () => {
     expect(outOfBandCalls()).toHaveLength(0);
   });
 });
+
+describe("SandpackFS — list(path) (IR-430)", () => {
+  const files = {
+    "/a.ts": { code: "a" },
+    "/src/b.ts": { code: "b" },
+    "/src/deep/c.ts": { code: "c" },
+    "/src2/d.ts": { code: "d" },
+  };
+  const create = () => SandpackFS.fromFiles(files, {}, noopPortFactory);
+
+  it("lists everything without a path, and for the root", async () => {
+    const fs = await create();
+    const all = ["/a.ts", "/src/b.ts", "/src/deep/c.ts", "/src2/d.ts"];
+    expect(await fs.list()).toEqual(all);
+    expect(await fs.list("/")).toEqual(all);
+  });
+
+  it("lists a file, a folder, and nothing for what is gone", async () => {
+    const fs = await create();
+    expect(await fs.list("/a.ts")).toEqual(["/a.ts"]);
+    expect(await fs.list("a.ts")).toEqual(["/a.ts"]);
+    expect(await fs.list("/src")).toEqual(["/src/b.ts", "/src/deep/c.ts"]);
+    expect(await fs.list("/src/")).toEqual(["/src/b.ts", "/src/deep/c.ts"]);
+    expect(await fs.list("/gone.ts")).toEqual([]);
+    expect(await fs.list("/a.ts/below")).toEqual([]);
+  });
+
+  it("leaves out the metadata", async () => {
+    const fs = await create();
+    expect(await fs.list("/.sandpack")).toEqual([]);
+    expect(await fs.list("/.sandpack/meta.json")).toEqual([]);
+  });
+
+  it("reads only what is at the path", async () => {
+    const fs = await create();
+    const readdir = jest.spyOn(fs.fsContext.fs.promises, "readdir");
+    await fs.list("/a.ts");
+    expect(readdir).not.toHaveBeenCalled();
+    await fs.list("/src/deep");
+    expect(readdir.mock.calls).toEqual([["/src/deep"]]);
+  });
+
+  it("rejects when it can't tell whether the path is there", async () => {
+    const fs = await create();
+    const refused = Object.assign(new Error("refused"), { code: "EIO" });
+    jest.spyOn(fs.fsContext.fs.promises, "stat").mockRejectedValue(refused);
+    await expect(fs.list("/a.ts")).rejects.toBe(refused);
+  });
+});

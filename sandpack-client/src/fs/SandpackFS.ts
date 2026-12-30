@@ -381,10 +381,27 @@ export class SandpackFS {
   /**
    * Return every visible file path (leading `/`). Metadata sidecar and
    * everything under `/.sandpack/` is excluded.
+   *
+   * With a `path`, return only what is there: the file itself, every file below
+   * a folder, or nothing when it is gone. Rejects when it can't tell.
    */
-  async list(): Promise<string[]> {
+  async list(path = "/"): Promise<string[]> {
+    const from = normalize(path).replace(/\/$/, "") || "/";
+    if (from.startsWith(META_DIR)) return [];
+
+    if (from !== "/") {
+      try {
+        const stat = await this.fsContext.fs.promises.stat(this.toAbs(from));
+        if (!stat.isDirectory()) return [from];
+      } catch (error) {
+        const { code } = error as { code?: string };
+        if (code === "ENOENT" || code === "ENOTDIR") return [];
+        throw error;
+      }
+    }
+
     const paths: string[] = [];
-    await this.walk("/", paths);
+    await this.walk(from, paths);
     paths.sort();
     return paths;
   }

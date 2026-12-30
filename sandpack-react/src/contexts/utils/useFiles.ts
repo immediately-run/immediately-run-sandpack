@@ -3,6 +3,7 @@ import { normalizePath } from "@immediately-run/sandpack-client/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { SandboxEnvironment, SandpackProviderProps } from "../..";
+import { updateFileList } from "../../utils/updateFileList";
 
 export interface FilesState {
   fs: SandpackFS;
@@ -88,6 +89,41 @@ export const useFiles: UseFiles = (props) => {
 
   useEffect(() => {
     let cancelled = false;
+    let files: string[] | undefined;
+    let updating = false;
+    const changed = new Set<string>();
+
+    // Walking the whole tree on every change makes the next one wait (IR-430), so
+    // only the changed paths are read again. Changes that arrive meanwhile are
+    // handled together in the next round.
+    const update = async () => {
+      if (!files || updating) return;
+      updating = true;
+      try {
+        while (changed.size > 0 && !cancelled) {
+          const paths = Array.from(changed);
+          changed.clear();
+          files = await updateFileList(fs, files, paths);
+          if (cancelled) return;
+          const fileList = files;
+          setFsState((prev) => ({
+            ...prev,
+            fileList,
+            fileMeta: fs.getAllMetadata(),
+          }));
+        }
+      } catch {
+        // FS disposed while in-flight — ignore
+      } finally {
+        updating = false;
+      }
+    };
+
+    // Subscribed before the first listing, so that no change falls in between.
+    const unsub = fs.onChange(({ path }) => {
+      changed.add(path);
+      void update();
+    });
 
     async function init() {
       try {
@@ -144,6 +180,9 @@ export const useFiles: UseFiles = (props) => {
           fileMeta: meta,
           isLoading: false,
         });
+
+        files = paths;
+        void update();
       } catch {
         // FS disposed while in-flight (e.g., component unmounted mid-async) — ignore
       }
@@ -153,39 +192,13 @@ export const useFiles: UseFiles = (props) => {
 
     return () => {
       cancelled = true;
+      unsub();
     };
     // Intentionally mount-only: changing the fs prop after mount is
     // unsupported. Consumers who need to swap setups should unmount the
     // provider instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (fsState.isLoading) return;
-
-    let cancelled = false;
-
-    const refresh = async () => {
-      try {
-        const paths = await fs.list();
-        if (cancelled) return;
-        setFsState((prev) => {
-          return { ...prev, fileList: paths, fileMeta: fs.getAllMetadata() };
-        });
-      } catch {
-        // FS disposed while in-flight — ignore
-      }
-    };
-
-    // Refresh the file list on any mutation (local edits or iframe writes),
-    // so create/delete/rename are reflected in the tree.
-    const unsub = fs.onChange(() => void refresh());
-
-    return () => {
-      cancelled = true;
-      unsub();
-    };
-  }, [fs, fsState.isLoading]);
 
   // ------------------------------------------------------------------
   // Operations

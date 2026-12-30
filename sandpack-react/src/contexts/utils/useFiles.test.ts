@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { SandpackFS } from "@immediately-run/sandpack-client";
 import { renderHook, act, waitFor } from "@testing-library/react";
 
 import { createSandpackFS } from "../../utils/createSandpackFS";
@@ -131,7 +132,7 @@ describe("the file list follows changes without listing the tree (IR-430)", () =
       template: "vanilla",
       files: { "/lib/a.js": "a", "/lib/deep/b.js": "b", "/lib2/c.js": "c" },
     });
-    const { result } = renderHook(() => useFiles({ fs }));
+    const { result, unmount } = renderHook(() => useFiles({ fs }));
     await waitForReady(() => result.current[0]);
     const store = fs.fsContext.fs.promises;
     const list = jest.spyOn(fs, "list");
@@ -152,7 +153,7 @@ describe("the file list follows changes without listing the tree (IR-430)", () =
       expect(readdir.mock.calls.filter(([path]) => path === "/")).toEqual([]);
       list.mockRestore();
     };
-    return { fs, store, result, change, expectNoWalk };
+    return { fs, store, result, change, expectNoWalk, unmount };
   };
 
   afterEach(() => jest.restoreAllMocks());
@@ -267,5 +268,90 @@ describe("the file list follows changes without listing the tree (IR-430)", () =
     }, ["/lib/n.js"]);
     expect(result.current[0].fileList).toContain("/lib/n.js");
     fs.dispose();
+  });
+
+  describe("lists the whole tree once it is quiet", () => {
+    const later = (ms: number) =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      });
+    const wholeTree = (list: jest.SpyInstance) =>
+      list.mock.calls.filter(([path]) => path === undefined).length;
+
+    it("and then has a change that nobody reported", async () => {
+      const { fs, store, result, change } = await setup();
+      await store.writeFile("/lib2/unreported.js", "x");
+      await store.unlink("/lib/a.js");
+      await change(() => store.writeFile("/lib2/c.js", "new"), ["/lib2/c.js"]);
+      expect(result.current[0].fileList).toContain("/lib/a.js");
+
+      await later(1200);
+      expect(result.current[0].fileList).toContain("/lib2/unreported.js");
+      expect(result.current[0].fileList).not.toContain("/lib/a.js");
+      expect(result.current[0].fileList).toEqual(await fs.list());
+      fs.dispose();
+    });
+
+    it("and then has what is behind a link", async () => {
+      const { fs, store, result, change } = await setup();
+      await change(() => store.symlink("/lib", "/link"), ["/link"]);
+      await change(() => store.writeFile("/lib/n.js", "n"), ["/lib/n.js"]);
+      await later(1200);
+      expect(result.current[0].fileList).toContain("/link/n.js");
+      fs.dispose();
+    });
+
+    it("once for many changes, and not during them", async () => {
+      const { fs } = await setup();
+      const list = jest.spyOn(fs, "list");
+      for (let i = 0; i < 8; i++) {
+        fs.handleRemoteChange("/lib/a.js");
+        await later(200);
+      }
+      expect(wholeTree(list)).toBe(0);
+      await later(1200);
+      expect(wholeTree(list)).toBe(1);
+      await later(1200);
+      expect(wholeTree(list)).toBe(1);
+      fs.dispose();
+    });
+
+    it("keeps the same array when nothing is different", async () => {
+      const { fs, store, result, change } = await setup();
+      await change(() => store.writeFile("/lib/n.js", "n"), ["/lib/n.js"]);
+      const before = result.current[0].fileList;
+      await later(1200);
+      expect(result.current[0].fileList).toBe(before);
+      fs.dispose();
+    });
+
+    it("doesn't let an old listing undo a change", async () => {
+      const { fs, store, result, change } = await setup();
+      const real = SandpackFS.prototype.list.bind(fs);
+      let slow: Promise<unknown> | undefined;
+      await change(() => store.writeFile("/lib/n.js", "n"), ["/lib/n.js"]);
+      jest.spyOn(fs, "list").mockImplementation(async (path) => {
+        const paths = await real(path);
+        if (path !== undefined || slow) return paths;
+        slow = new Promise((resolve) => setTimeout(resolve, 300));
+        await slow;
+        return paths;
+      });
+      await waitFor(() => expect(slow).toBeDefined(), { timeout: 1500 });
+      await change(() => store.writeFile("/lib/m.js", "m"), ["/lib/m.js"]);
+      await later(500);
+      expect(result.current[0].fileList).toContain("/lib/m.js");
+      fs.dispose();
+    });
+
+    it("not after the component is gone", async () => {
+      const { fs, store, change, unmount } = await setup();
+      const list = jest.spyOn(fs, "list");
+      await change(() => store.writeFile("/lib/n.js", "n"), ["/lib/n.js"]);
+      unmount();
+      await later(1200);
+      expect(wholeTree(list)).toBe(0);
+      fs.dispose();
+    });
   });
 });

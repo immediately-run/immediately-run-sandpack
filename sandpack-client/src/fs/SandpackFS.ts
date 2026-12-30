@@ -383,7 +383,9 @@ export class SandpackFS {
    * everything under `/.sandpack/` is excluded.
    *
    * With a `path`, return only what is there: the file itself, every file below
-   * a folder, or nothing when it is gone. Rejects when it can't tell.
+   * a folder, or nothing when it is gone. Rejects when it can't tell whether the
+   * path is there. A folder that can't be read is left out, with or without a
+   * path. `stat` decides, so a file that no folder lists counts as there.
    */
   async list(path = "/"): Promise<string[]> {
     const from = normalize(path).replace(/\/$/, "") || "/";

@@ -62,6 +62,9 @@ interface FSState {
 const EMPTY_LIST: string[] = [];
 const EMPTY_META: FileMetaMap = {};
 
+/** How long there must be no change before the whole tree is listed again. */
+const QUIET_MS = 1000;
+
 /**
  * Manages the {@link SandpackFS} lifecycle for a provider.
  *
@@ -91,7 +94,33 @@ export const useFiles: UseFiles = (props) => {
     let cancelled = false;
     let files: string[] | undefined;
     let updating = false;
+    let reports = 0;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
     const changed = new Set<string>();
+
+    const show = (fileList: string[]) => {
+      files = fileList;
+      setFsState((prev) => ({
+        ...prev,
+        fileList,
+        fileMeta: fs.getAllMetadata(),
+      }));
+    };
+
+    // The reports don't tell everything: a file may also be reached through a
+    // link, `stat` may answer for a file that no folder lists, and not every
+    // change is reported. So the whole tree is listed too, once it is quiet.
+    const listAll = async () => {
+      const before = reports;
+      try {
+        const all = await fs.list();
+        // After a report this listing may be old. That change brings another one.
+        if (cancelled || reports !== before) return;
+        if (all.join("\n") !== files?.join("\n")) show(all);
+      } catch {
+        // FS disposed while in-flight — ignore
+      }
+    };
 
     // Walking the whole tree on every change makes the next one wait (IR-430), so
     // only the changed paths are read again. Changes that arrive meanwhile are
@@ -103,24 +132,23 @@ export const useFiles: UseFiles = (props) => {
         while (changed.size > 0 && !cancelled) {
           const paths = Array.from(changed);
           changed.clear();
-          files = await updateFileList(fs, files, paths);
+          const fileList = await updateFileList(fs, files, paths);
           if (cancelled) return;
-          const fileList = files;
-          setFsState((prev) => ({
-            ...prev,
-            fileList,
-            fileMeta: fs.getAllMetadata(),
-          }));
+          show(fileList);
         }
       } catch {
         // FS disposed while in-flight — ignore
       } finally {
         updating = false;
+        clearTimeout(quiet);
+        if (!cancelled) quiet = setTimeout(() => void listAll(), QUIET_MS);
       }
     };
 
     // Subscribed before the first listing, so that no change falls in between.
     const unsub = fs.onChange(({ path }) => {
+      reports += 1;
+      clearTimeout(quiet);
       changed.add(path);
       void update();
     });
@@ -192,6 +220,7 @@ export const useFiles: UseFiles = (props) => {
 
     return () => {
       cancelled = true;
+      clearTimeout(quiet);
       unsub();
     };
     // Intentionally mount-only: changing the fs prop after mount is
